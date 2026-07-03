@@ -1,0 +1,135 @@
+import os
+import fitz
+import streamlit as st
+from crewai import Agent, Task , Crew
+from crewai.llm import LLM
+
+os.environ["GOOGLE_API_KEY"] = "YOUR_API_KEY_HERE"
+
+gemini_model = LLM(
+    model = "gemini/gemini-2.5-flash",
+    temperature = 0.3,
+    api_key = os.environ["GOOGLE_API_KEY"]
+)
+
+def pdf_oku(pdf_dosyasi):
+    metin = ""
+    pdf_bytes = pdf_dosyasi.read()
+    with fitz.open(stream=pdf_bytes, filetype="pdf") as doc:
+        for sayfa in doc:
+            metin += sayfa.get_text()
+    return metin
+
+
+cv_okuyucu = Agent(
+    role = "CV Uzmanı",
+    goal = "CV metnini okuyup deneyim, beceri ve eğitimi net bir şekilde özetlemek.",
+    backstory = "Yıllarca İK departmanında çalışmış, CV okumada uzmanlaşmış bir analistsin.",
+    verbose = False,
+    llm = gemini_model
+)
+
+karsilastirma_uzmani = Agent(
+    role = "İşe alım uzmanı.",
+    goal = "CV ile iş ilanını karşılaştırıp uyum yüzdesi ve güçlü/zayıf yönleri belirlemek.",
+    backstory = "İş ilanlarını ve adayları eşleştirme konusunda uzmanlaşmış bir işe alım danışmanısın.",
+    verbose = False,
+    llm = gemini_model
+)
+
+kariyer_kocu = Agent(
+    role = "Kariyer koçu",
+    goal = "CV'deki eksikleri tespit edip pozisyona özel somut geliştirme önerileri sunmak.",
+    backstory = "Adaylara CV geliştirme ve kariyer planlama konusunda rehberlik eden deneyimli bir koçsun.",
+    verbose = False,
+    llm = gemini_model
+)
+
+
+def gorevleri_olustur(cv_metni, is_ilani):
+    cv_ozet_gorevi = Task(
+        description=f"""
+Aşağıdaki CV metnini oku ve şunları çıkar:
+1. Kişinin deneyimleri
+2. Teknik ve kişisel beceriler
+3. Eğitim bilgileri
+4. Dikkat çeken güçlü yönleri
+
+CV metni:
+{cv_metni}
+""",
+        expected_output="CV Özet Raporu",
+        agent=cv_okuyucu
+    )
+
+    karsilastirma_gorevi = Task(
+        description=f"""
+CV özetini ve iş ilanını karşılaştır:
+1. Uyum yüzdesi ver (0-100)
+2. Adayın güçlü yönlerini yaz
+3. Zayıf yönlerini ve eksikliklerini yaz
+
+İş ilanı:
+{is_ilani}
+""",
+        expected_output="Uyum Analiz Raporu",
+        agent=karsilastirma_uzmani,
+        context=[cv_ozet_gorevi]
+    )
+
+    oneri_gorevi = Task(
+        description="""
+Karşılaştırma raporunu oku ve şunları yap:
+1. CV'yi bu pozisyon için nasıl güçlendirebilir, somut öneriler sun
+2. Hangi becerileri öne çıkarmalı
+3. Hangi eksikleri nasıl kapatabilir
+""",
+        expected_output="CV Geliştirme Önerileri",
+        agent=kariyer_kocu,
+        context=[karsilastirma_gorevi]
+    )
+
+    return cv_ozet_gorevi, karsilastirma_gorevi, oneri_gorevi
+
+st.title("📄 CV Analiz Aracı")
+st.write("CV'ni yükle , iş ilanını yapıştır, AI analiz etsin")
+
+col1, col2 = st.columns(2)
+
+with col1:
+    pdf_dosyasi = st.file_uploader("CV'ni pdf olarak yükle: " , type="pdf")
+
+with col2:
+    is_ilani = st.text_area("İş ilanını buraya yapıştır: " , height=300)
+
+if st.button("Analiz Et"):
+    if pdf_dosyasi is None:
+        st.warning("Lütfen CV yükle!")
+    elif is_ilani.strip() == "":
+        st.warning("Lütfen iş ilanını yapıştır!")
+    else:
+        cv_metni = pdf_oku(pdf_dosyasi)
+        st.write(f"PDF okundu, karakter sayısı: {len(cv_metni)}")
+
+        with st.spinner("Analiz yapılıyor..."):
+            cv_ozet_gorevi, karsilastirma_gorevi, oneri_gorevi = gorevleri_olustur(cv_metni, is_ilani)
+
+            murettebat = Crew(
+                agents=[cv_okuyucu, karsilastirma_uzmani, kariyer_kocu],
+                tasks=[cv_ozet_gorevi, karsilastirma_gorevi, oneri_gorevi],
+                verbose=False
+            )
+            murettebat.kickoff()
+
+        st.subheader("📋 CV Özeti")
+        st.write(cv_ozet_gorevi.output.raw)
+
+        st.divider()
+
+        st.subheader("🎯 Uyum Analizi")
+        st.write(karsilastirma_gorevi.output.raw)
+
+        st.divider()
+
+        st.subheader("💡 Geliştirme Önerileri")
+        st.write(oneri_gorevi.output.raw)
