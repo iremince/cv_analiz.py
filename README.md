@@ -1,2 +1,21 @@
-# cv_analiz.py
-CrewAI ve Google Gemini kullanarak geliştirdiğim bu uygulama,  PDF formatındaki CV'yi okuyup iş ilanıyla karşılaştırıyor.  3 farklı AI ajanı sırayla çalışıyor: CV özetleyici,  uyum analisti ve kariyer koçu. Arayüz Streamlit ile yapıldı.
+# CV Analiz Aracı
+
+CrewAI ve Google Gemini ile geliştirilmiş AI destekli CV analiz uygulaması.
+
+## Özellikler
+- PDF CV yükleme
+- İş ilanıyla karşılaştırma
+- Uyum yüzdesi ve güçlü/zayıf yön analizi
+- Kariyer koçu önerileri
+
+## Kullanılan Teknolojiler
+- CrewAI
+- Google Gemini
+- Streamlit
+- PyMuPDF
+
+## Kurulum
+pip install crewai streamlit pymupdf
+
+## Kullanım
+streamlit run cv_analiz.py
